@@ -8,13 +8,14 @@ import type {
   FileInput,
   JsonlReadOptions,
   JsonlSchemaOptions,
+  JsonlStreamWriter,
   JsonlWriteOptions,
   JsonlWriteOptionsWithSchema,
   JsonlWriter,
 } from './types'
-import type { InferFile } from './types/internal'
+import type { InferFile, SingleTypeOrNever } from './types/internal'
 import { toFlatMapArray } from './utils/array'
-import { mapObject } from './utils/object'
+import { eachObject, mapObject } from './utils/object'
 
 export type * from './types'
 
@@ -86,16 +87,19 @@ export class Jsonl {
   } {
     return mapObject(filePaths, (file) => {
       const ff = flatFile(file)
-      return this.readStream(path.join(basePath, ff.path), ff.options ?? options)
+      return this.readStream(path.join(basePath, ff.path), {
+        ...options,
+        ...ff.options,
+      })
     }) as any
   }
 
   /**
    * JavaScriptオブジェクトをJSON文字列に変換し、ファイルに追記します。
    */
-  static async write(
+  static async write<T = any>(
     filePath: string,
-    data: unknown,
+    data: T,
     options: JsonlWriteOptionsWithSchema = {},
   ) {
     await this.writeMany(filePath, [data], options)
@@ -104,35 +108,41 @@ export class Jsonl {
   /**
    * 複数のJavaScriptオブジェクトをJSON文字列に変換し、ファイルに追記します。
    */
-  static async writeMany(
+  static async writeMany<T = any>(
     filePath: string,
-    data: unknown[],
+    data: T[],
     options: JsonlWriteOptionsWithSchema = {},
   ) {
-    this._resetCache(filePath, options)
+    const realPath = path.resolve(filePath)
+    await fs.mkdir(path.dirname(realPath), { recursive: true })
+    this._resetCache(realPath, options)
 
-    const payload = await createPayload(filePath, data, options, this.schemas)
+    const payload = await createPayload(realPath, data, options, this.schemas)
     if (options.mode === 'w') {
-      await fs.writeFile(filePath, payload)
+      await fs.writeFile(realPath, payload)
     } else if (payload) {
-      await fs.appendFile(filePath, payload)
+      await fs.appendFile(realPath, payload)
     }
   }
 
   /**
    * ファイルに追記する用のストリームオブジェクトを作成します。
    */
-  static writeStream(
+  static writeStream<T = any>(
     filePath: string,
     options: JsonlWriteOptionsWithSchema = {},
   ) {
-    this._resetCache(filePath, options)
+    const realPath = path.resolve(filePath)
+    fsSync.mkdirSync(path.dirname(realPath), { recursive: true })
+    this._resetCache(realPath, options)
+
     const stream = fsSync.createWriteStream(filePath, { flags: options.mode ?? 'a' })
 
-    const writeMany = async (
-      data: unknown[],
-      schemaOptions?: JsonlSchemaOptions,
-    ) => {
+    const writeMany = async (data: T[], schemaOptions?: JsonlSchemaOptions) => {
+      if (stream.writableEnded) {
+        throw new Error('Cannot write after stream has ended.')
+      }
+
       const payload = await createPayload(
         filePath,
         data,
@@ -167,7 +177,7 @@ export class Jsonl {
 
     return {
       /** データをストリームに書き込みます。バッファが追い付かない場合は、自動的に待機します。 */
-      write: (data: unknown, schemaOptions?: JsonlSchemaOptions) =>
+      write: (data: T, schemaOptions?: JsonlSchemaOptions) =>
         writeMany([data], schemaOptions),
       /** 複数のデータをストリームに書き込みます。バッファが追い付かない場合は、自動的に待機します。 */
       writeMany,
@@ -191,13 +201,42 @@ export class Jsonl {
     basePath: string,
     filePaths: P,
     options: JsonlWriteOptionsWithSchema = {},
-  ): {
-    [K in keyof P]: JsonlWriter
-  } {
-    return mapObject(filePaths, (file) => {
+  ): JsonlStreamWriter<P> {
+    const writers = mapObject(filePaths, (file) => {
       const ff = flatFile(file)
-      return this.writeStream(path.join(basePath, ff.path), ff.options ?? options)
-    }) as any
+      return this.writeStream(path.join(basePath, ff.path), {
+        ...options,
+        ...ff.options,
+      })
+    })
+
+    function writeManyWriters(data: unknown[], schemaOptions?: JsonlSchemaOptions) {
+      return Promise.all(
+        Object.values(writers).map((writer) =>
+          writer.writeMany(data, schemaOptions),
+        ),
+      )
+    }
+
+    async function endWriters() {
+      const results = await Promise.all(
+        Object.values(writers).map((writer) => writer.end()),
+      )
+      return results.every(Boolean)
+    }
+
+    return {
+      ...writers,
+      async $$write(data: unknown, schemaOptions?: JsonlSchemaOptions) {
+        await writeManyWriters([data], schemaOptions)
+      },
+      async $$writeMany(data: unknown[], schemaOptions?: JsonlSchemaOptions) {
+        await writeManyWriters(data, schemaOptions)
+      },
+      $$end() {
+        return endWriters()
+      },
+    }
   }
 
   static file<T = any>(
@@ -216,8 +255,7 @@ export class Jsonl {
     this.schemas.set(realPath, { distance: 0, schema: [] })
   }
 
-  private static _resetCache(filePath: string, options: JsonlWriteOptions) {
-    const realPath = path.resolve(filePath)
+  private static _resetCache(realPath: string, options: JsonlWriteOptions) {
     if (options.mode === 'w') {
       this.schemas.set(realPath, { distance: 0, schema: [] })
     }

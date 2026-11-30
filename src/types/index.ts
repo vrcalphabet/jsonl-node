@@ -1,3 +1,5 @@
+import type { InferFile, SingleTypeOrNever } from './internal'
+
 export interface JsonlReadOptions {
   /**
    * 特定の行が無効なJSON構文であった場合、`SyntaxError`を発生させる代わりに行をスキップします。
@@ -35,10 +37,25 @@ export interface JsonlSchemaOptions {
 
 export type JsonlWriteOptionsWithSchema = JsonlWriteOptions & JsonlSchemaOptions
 
-export interface JsonlWriter {
-  write(data: unknown, schemaOptions?: JsonlSchemaOptions): Promise<void>
-  writeMany(data: unknown[], schemaOptions?: JsonlSchemaOptions): Promise<void>
+export interface JsonlWriter<T = any> {
+  write(data: T, schemaOptions?: JsonlSchemaOptions): Promise<void>
+  writeMany(data: T[], schemaOptions?: JsonlSchemaOptions): Promise<void>
   end(): Promise<boolean>
+}
+
+export type JsonlStreamWriter<
+  P extends Record<string, string | FileInput>,
+  I = SingleTypeOrNever<
+    {
+      [K in keyof P]: InferFile<P[K]>
+    }[keyof P]
+  >,
+> = {
+  [K in keyof P]: JsonlWriter<InferFile<P[K]>>
+} & {
+  $$write: JsonlWriter<I>['write']
+  $$writeMany: JsonlWriter<I>['writeMany']
+  $$end: JsonlWriter['end']
 }
 
 export type FileInput<T = any> = {
