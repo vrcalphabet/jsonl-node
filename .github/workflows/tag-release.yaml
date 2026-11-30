@@ -1,0 +1,19 @@
+name: Tag Release
+
+on: [push]
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    if: startsWith(github.event.head_commit.message, 'v')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MSG: ${{ github.event.head_commit.message }}
+    steps:
+      - run: |
+          if [[ "$MSG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            gh api repos/$GITHUB_REPOSITORY/git/refs -f ref="refs/tags/$MSG" -f sha="$GITHUB_SHA"
+          fi
