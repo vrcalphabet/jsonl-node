@@ -7,7 +7,7 @@ export interface JsonlReadOptions {
    */
   ignoreInvalid?: boolean
   /**
-   * スキーマの定義行をスキーマと解釈せずにそのまま出力するようにします。
+   * スキーマの定義行とスキーマ値を無視します。
    * @default false
    */
   ignoreSchema?: boolean
@@ -15,8 +15,8 @@ export interface JsonlReadOptions {
 
 export interface JsonlWriteOptions {
   /**
-   * 値に循環参照や`BigInt`など、シリアライズできないオブジェクトが含まれている場合、`TypeError`を発生させる代わりにその値をスキップします。
-   * @default true
+   * 値に循環参照や`BigInt`など、シリアライズできないオブジェクトが含まれている場合、`TypeError`を発生させる代わりにその行をスキップします。
+   * @default false
    */
   ignoreInvalid?: boolean
   /**

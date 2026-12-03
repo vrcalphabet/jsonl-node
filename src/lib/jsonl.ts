@@ -26,6 +26,7 @@ export function parseJsonlLine<T>(
   options: JsonlReadOptions,
 ) {
   if (!line.trim()) return
+  if (options.ignoreSchema && line.at(0) === SCHEMA_MARK) return
 
   if (schema.current && line.at(0) === SCHEMA_MARK) {
     // ~["agents.md"],1,,,,1
@@ -76,14 +77,16 @@ export function parseJsonlLine<T>(
     // 行をJSONでパース。無効な場合は行をスキップする（ignoreがtrueの場合）
     const parsed = parseSafe<T | InternalJsonlSchema>(line, options)
     if (parsed === undefined) return
-
+    
+    // 行からスキーマを取得する
+    const parsedSchema = extractSchema(parsed)
     if (!options.ignoreSchema) {
-      // 行からスキーマを取得する
-      const parsedSchema = extractSchema(parsed)
       if (parsedSchema) {
         schema.current = parsedSchema
         return
       }
+    } else if (parsedSchema) {
+      return
     }
 
     return parsed as T

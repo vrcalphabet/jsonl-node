@@ -14,7 +14,7 @@ export function parseSafe<T>(
 
 export function stringifySafe(
   value: unknown,
-  { ignoreInvalid = true }: JsonlWriteOptionsWithSchema = {},
+  { ignoreInvalid = false }: JsonlWriteOptionsWithSchema = {},
 ) {
   try {
     return JSON.stringify(value)
