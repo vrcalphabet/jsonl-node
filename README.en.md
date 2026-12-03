@@ -153,14 +153,16 @@ Starting with jsonl-node v2.0.0, schema syntax is supported.
 
 The schema uses a custom syntax and is **not compatible with other JSONL libraries**. However, when storing a large amount of data with the same structure, it can reduce file size by omitting the keys from each data entry.
 
-As of v2.x.x, only one-dimensional object structures are supported. Nested objects are not compressed from the second level onward.
+As of v3.0.0, only one-dimensional object structures are supported. Nested objects are not compressed from the second level onward.
+
+Note that files written with v2.x.x and v3.x.x are not compatible with each other. When reading a file, use the same version that was used to write it.
 
 ```ts
 { id: 1, tags: ['manager', 'dev'] }
-// -> [1, ['manager', 'dev']]
+// -> ~1,["manager","dev"]
 
 { id: 1, details: { created_at: '2022-09-11' } }
-// -> [1, { "created_at": "2022-09-11" }]
+// -> ~1,{"created_at":"2022-09-11"}
 ```
 
 For example, when storing data with the same structure as regular JSONL, the keys must be repeated on every line.
@@ -176,13 +178,35 @@ With jsonl-node's schema, you can first define the list of keys as a schema and 
 
 ```json
 { "$jsonl-schema": ["id", "name", "role", "active"] }
-[1, "田中 太郎", "admin", true]
-[2, "佐藤 花子", "user", true]
-[3, "鈴木 一郎", "user", false]
-[4, "高橋 健太", "guest", true]
+~1,"田中 太郎","admin",true
+~2,"佐藤 花子","user",true
+~3,"鈴木 一郎","user",false
+~4,"高橋 健太","guest",true
 ```
 
 When reading the file, the schema is automatically applied, allowing you to retrieve the data as regular JSON objects.
+
+If a value has a default, you can specify it in the schema as shown below, and it will be omitted from the output.
+
+```ts
+import { Jsonl } from 'jsonl-node'
+
+const options = { schema: ['id', 'name', 'role="user"', 'active=true'] }
+await Jsonl.writeMany('./users.jsonl', [
+  { id: 1, name: "田中 太郎", role: "admin", active: true },
+  { id: 2, name: "佐藤 花子", role: "user", active: true },
+  { id: 3, name: "鈴木 一郎", role: "user", active: false },
+  { id: 4, name: "高橋 健太", role: "guest", active: true },
+], options)
+```
+
+```json
+{ "$jsonl-schema": ["id", "name", "role=\"user\"", "active=true"] }
+~1,"田中 太郎","admin"
+~2,"佐藤 花子"
+~3,"鈴木 一郎",,false
+~4,"高橋 健太","guest"
+```
 
 ## API
 
@@ -243,7 +267,7 @@ interface JsonlReadOptions {
 
 `ignoreInvalid` Skips a line instead of throwing a `SyntaxError` when the line contains invalid JSON syntax. Defaults to `true`.
 
-`ignoreSchema` Outputs schema definition lines as-is instead of interpreting them as a schema. Defaults to `false`.
+`ignoreSchema` Ignores schema definition lines and schema values. Defaults to `false`.
 
 #### `JsonlWriteOptions`
 
@@ -255,7 +279,7 @@ interface JsonlWriteOptions {
 }
 ```
 
-`ignoreInvalid` Skips a value instead of throwing a `TypeError` when the value contains an object that cannot be serialized, such as a circular reference or `BigInt`. Defaults to `true`.
+`ignoreInvalid` Skips the line instead of throwing a `TypeError` when the value contains an object that cannot be serialized, such as a circular reference or `BigInt`. Defaults to `false`.
 
 `ignoreSchema` Disables searching the file for an existing schema. Defaults to `false`.
 

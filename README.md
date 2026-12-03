@@ -153,14 +153,16 @@ jsonl-node v2.0.0 より、スキーマ構文に対応しました。
 
 スキーマは独自の構文で**他のJSONLライブラリとの互換性はない**ですが、同じ構造のデータを大量に保存する場合、各データに含まれるキーを省略できるためファイルサイズを削減できます。
 
-現時点 (v2.x.x) では、一次元のオブジェクト構造体にのみ対応しています。ネストされたオブジェクトは、2層目から圧縮されなくなります。
+現時点 (v3.0.0) では、一次元のオブジェクト構造体にのみ対応しています。ネストされたオブジェクトは、2層目から圧縮されなくなります。
+
+なお、 v2.x.x と v3.x.x で出力したファイルは、互いに互換性がありません。読み込む場合は、書き出した時と同じバージョンを使用してください。
 
 ```ts
 { id: 1, tags: ['manager', 'dev'] }
-// -> [1, ['manager', 'dev']]
+// -> ~1,["manager","dev"]
 
 { id: 1, details: { created_at: '2022-09-11' } }
-// -> [1, { "created_at": "2022-09-11" }]
+// -> ~1,{"created_at":"2022-09-11"}
 ```
 
 例えば、以下のように同じ構造のデータを通常のJSONLとして保存すると、各行でキーを繰り返し保存する必要があります。
@@ -176,13 +178,35 @@ jsonl-nodeのスキーマを使用すると、最初にキーの一覧をスキ�
 
 ```json
 { "$jsonl-schema": ["id", "name", "role", "active"] }
-[1, "田中 太郎", "admin", true]
-[2, "佐藤 花子", "user", true]
-[3, "鈴木 一郎", "user", false]
-[4, "高橋 健太", "guest", true]
+~1,"田中 太郎","admin",true
+~2,"佐藤 花子","user",true
+~3,"鈴木 一郎","user",false
+~4,"高橋 健太","guest",true
 ```
 
 読み込み時にはスキーマが自動的に適用され、通常のJSONオブジェクトとしてデータを取得できます。
+
+以下のように、値に既定値がある場合はスキーマに指定して、出力時に省略することができます。
+
+```ts
+import { Jsonl } from 'jsonl-node'
+
+const options = { schema: ['id', 'name', 'role="user"', 'active=true'] }
+await Jsonl.writeMany('./users.jsonl', [
+  { id: 1, name: '田中 太郎', role: 'admin', active: true },
+  { id: 2, name: '佐藤 花子', role: 'user', active: true },
+  { id: 3, name: '鈴木 一郎', role: 'user', active: false },
+  { id: 4, name: '高橋 健太', role: 'guest', active: true },
+], options)
+```
+
+```json
+{ "$jsonl-schema": ["id", "name", "role=\"user\"", "active=true"] }
+~1,"田中 太郎","admin"
+~2,"佐藤 花子"
+~3,"鈴木 一郎",,false
+~4,"高橋 健太","guest"
+```
 
 ## API
 
@@ -243,7 +267,7 @@ interface JsonlReadOptions {
 
 `ignoreInvalid` 特定の行が無効なJSON構文であった場合、`SyntaxError`を発生させる代わりに行をスキップします。デフォルトは`true`です。
 
-`ignoreSchema` スキーマの定義行をスキーマと解釈せずにそのまま出力するようにします。デフォルトは `false` です。
+`ignoreSchema` スキーマの定義行とスキーマ値を無視します。デフォルトは `false` です。
 
 #### `JsonlWriteOptions`
 
@@ -255,7 +279,7 @@ interface JsonlWriteOptions {
 }
 ```
 
-`ignoreInvalid` 値に循環参照や`BigInt`など、シリアライズできないオブジェクトが含まれている場合、`TypeError`を発生させる代わりにその値をスキップします。デフォルトは`true`です。
+`ignoreInvalid` 値に循環参照や`BigInt`など、シリアライズできないオブジェクトが含まれている場合、`TypeError`を発生させる代わりにその行をスキップします。デフォルトは`false`です。
 
 `ignoreSchema` ファイルに既にスキーマが存在するかを捜索する処理を禁止します。デフォルトは `false` です。
 
