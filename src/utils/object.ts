@@ -16,10 +16,10 @@ export function mapObject<O extends Record<string, any>, T>(
   return Object.fromEntries(entries)
 }
 
-export function eachObject<K extends string, V>(
-  obj: Record<K, V>,
-  callback: (value: V, key: K) => void,
-) {
-  const entries = Object.entries(obj) as [K, V][]
-  entries.forEach(([key, value]) => callback(value, key))
-}
+// export function eachObject<K extends string, V>(
+//   obj: Record<K, V>,
+//   callback: (value: V, key: K) => void,
+// ) {
+//   const entries = Object.entries(obj) as [K, V][]
+//   entries.forEach(([key, value]) => callback(value, key))
+// }

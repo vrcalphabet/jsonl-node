@@ -3,7 +3,7 @@ import * as fsSync from 'node:fs'
 import * as fs from 'node:fs/promises'
 import path from 'node:path'
 import readline from 'node:readline'
-import { type Schema, createPayload, parseJsonlLine } from './lib/jsonl'
+import { type Schema, type SchemaState, createPayload, parseJsonlLine } from './lib/jsonl'
 import type {
   FileInput,
   JsonlReadOptions,
@@ -13,9 +13,9 @@ import type {
   JsonlWriteOptionsWithSchema,
   JsonlWriter,
 } from './types'
-import type { InferFile, SingleTypeOrNever } from './types/internal'
+import type { InferFile } from './types/internal'
 import { toFlatMapArray } from './utils/array'
-import { eachObject, mapObject } from './utils/object'
+import { mapObject } from './utils/object'
 
 export type * from './types'
 
@@ -35,7 +35,7 @@ export class Jsonl {
   // 各ファイルの最新のスキーマとその行番号の一覧
   private static schemas = new Map<
     string,
-    { distance: number; schema: string[] } | undefined
+    { distance: number; schema: Schema[] } | undefined
   >()
 
   /**
@@ -46,7 +46,7 @@ export class Jsonl {
     const rawData = await fs.readFile(filePath, 'utf-8')
 
     // readは一行目から逐次実行するので、this.schemasは使えない
-    const schema: Schema = { current: undefined }
+    const schema: SchemaState = { current: undefined }
     // ファイルを各行に対して実行。無効な行はスキップしたいためflatMapを使用した
     return rawData
       .split(/\r?\n/)
@@ -67,7 +67,7 @@ export class Jsonl {
     })
 
     try {
-      const schema: Schema = { current: undefined }
+      const schema: SchemaState = { current: undefined }
       for await (const line of rl) {
         const parsed = parseJsonlLine<T>(line, schema, options)
         if (parsed !== undefined) yield parsed

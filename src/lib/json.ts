@@ -18,6 +18,8 @@ export function stringifySafe(
 ) {
   try {
     return JSON.stringify(value)
+      ?.replaceAll('\u2028', '\\u2028')
+      .replaceAll('\u2029', '\\u2029')
   } catch (e) {
     if (!ignoreInvalid) throw e
     return
